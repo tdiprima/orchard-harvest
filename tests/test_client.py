@@ -132,6 +132,13 @@ def test_search_tolerates_missing_results(monkeypatch):
     assert client.search_authors_by_affiliation() == []
 
 
+@pytest.mark.parametrize("extra", [{}, {"expanded-result": None}, {"expanded-result": []}])
+def test_search_rejects_positive_count_without_results(monkeypatch, extra):
+    client = _client_with_payload(monkeypatch, {"num-found": 3, **extra})
+    with pytest.raises(OrcidApiError, match="reported 3 matches"):
+        client.search_authors_by_affiliation()
+
+
 # --- HTTP layer -----------------------------------------------------------
 
 

@@ -89,6 +89,10 @@ class OrcidClient:
         total_found = payload.get("num-found", 0)
         if not isinstance(total_found, int):
             total_found = 0
+        if total_found > 0 and not results:
+            raise OrcidApiError(
+                f"ORCID API reported {total_found} matches but returned no results for {url}"
+            )
         logger.info(
             "event=author_search affiliation=%r returned=%d total_available=%d",
             self._config.affiliation,
