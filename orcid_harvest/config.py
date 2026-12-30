@@ -50,13 +50,20 @@ def _read_positive_int(name: str, default: int, upper_bound: int) -> int:
 
 
 def _read_api_base_url() -> str:
-    """Read ORCID_API_BASE_URL and require an http(s) URL with a hostname."""
+    """Read ORCID_API_BASE_URL and require an http(s) URL with a hostname and no query or fragment."""
     raw_value = os.environ.get("ORCID_API_BASE_URL", DEFAULT_API_BASE_URL).strip()
-    parsed = urllib.parse.urlsplit(raw_value)
+    try:
+        parsed = urllib.parse.urlsplit(raw_value)
+        parsed.port  # Property access validates the port.
+    except ValueError as exc:
+        raise ConfigError(f"ORCID_API_BASE_URL is not a valid URL: {exc}") from exc
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ConfigError(
             f"ORCID_API_BASE_URL must be an http(s) URL with a hostname, got {raw_value!r}"
         )
+    # Check the raw text: urlsplit reports a bare trailing "?" or "#" as empty.
+    if "?" in raw_value or "#" in raw_value:
+        raise ConfigError("ORCID_API_BASE_URL must not contain a query or fragment")
     return raw_value.rstrip("/")
 
 
@@ -65,16 +72,23 @@ def load_dotenv(path: str | os.PathLike[str] = ".env") -> None:
     try:
         with open(path, encoding="utf-8") as handle:
             lines = handle.readlines()
-    except OSError:
+    except FileNotFoundError:
         return
-    for line in lines:
+    except OSError as exc:
+        raise ConfigError(f"Could not read {path}: {exc.strerror}") from exc
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path} is not valid UTF-8") from exc
+    for line_number, line in enumerate(lines, start=1):
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        key = key.strip()
-        if key.startswith("export "):
-            key = key[len("export "):].strip()
+        key = key.removeprefix("export ").strip()
+        # Never echo the line: it may hold a secret.
+        if not key:
+            raise ConfigError(f"{path} line {line_number}: empty variable name")
+        if "\0" in line:
+            raise ConfigError(f"{path} line {line_number}: NUL character not allowed")
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]

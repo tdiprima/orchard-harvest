@@ -2,12 +2,13 @@
 
 import http.client
 import json
+import logging
 import urllib.request
 
 import pytest
 
 from orcid_harvest.client import Author, OrcidApiError
-from orcid_harvest.config import ConfigError
+from orcid_harvest.config import ConfigError, load_dotenv
 
 import main
 
@@ -149,6 +150,32 @@ def test_invalid_log_level_exits_two(monkeypatch, capsys):
     monkeypatch.setenv("LOG_LEVEL", "LOUD")
     assert main.main() == 2
     assert "LOG_LEVEL" in capsys.readouterr().err
+
+
+@pytest.fixture
+def dotenv(monkeypatch, tmp_path):
+    """Undo conftest's load_dotenv stub and return a .env path in a fresh working directory."""
+    monkeypatch.setattr("orcid_harvest.config.load_dotenv", load_dotenv)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path / ".env"
+
+
+def test_invalid_log_level_in_dotenv_exits_two(dotenv, capsys):
+    dotenv.write_text("LOG_LEVEL=LOUD\n")
+    assert main.main() == 2
+    assert "LOG_LEVEL" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("env_level,expected", [(None, logging.DEBUG), ("ERROR", logging.ERROR)])
+def test_dotenv_log_level_applies_unless_env_set(monkeypatch, dotenv, env_level, expected):
+    dotenv.write_text("LOG_LEVEL=DEBUG\n")
+    if env_level:
+        monkeypatch.setenv("LOG_LEVEL", env_level)
+    seen = {}
+    monkeypatch.setattr("orcid_harvest.config.logging.basicConfig", lambda **kw: seen.update(kw))
+    _install(monkeypatch, _Client())
+    assert main.main() == 0
+    assert seen["level"] == expected
 
 
 def test_config_error_from_load_config_is_reported(monkeypatch, capsys):

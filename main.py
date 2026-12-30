@@ -30,8 +30,9 @@ def harvest(client: OrcidClient) -> list[AuthorWorks]:
 def main() -> int:
     """Load config, harvest, print the formatted result."""
     try:
-        configure_logging()
+        # load_config() reads .env, which may set LOG_LEVEL.
         config = load_config()
+        configure_logging()
     except ConfigError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

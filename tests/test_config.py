@@ -29,6 +29,29 @@ def test_invalid_api_base_url_rejected(monkeypatch, value):
         load_config()
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://[bad",
+        "https://example.org:abc/v3.0",
+        "https://example.org:99999/v3.0",
+        "https://example.org/v3.0?x=1",
+        "https://example.org/v3.0#x",
+        "https://example.org/v3.0?",
+        "https://example.org/v3.0#",
+    ],
+)
+def test_malformed_api_base_url_rejected(monkeypatch, value):
+    monkeypatch.setenv("ORCID_API_BASE_URL", value)
+    with pytest.raises(ConfigError, match="ORCID_API_BASE_URL"):
+        load_config()
+
+
+def test_api_base_url_with_port_accepted(monkeypatch):
+    monkeypatch.setenv("ORCID_API_BASE_URL", "http://localhost:8080/v3.0")
+    assert load_config().api_base_url == "http://localhost:8080/v3.0"
+
+
 def test_valid_api_base_url_trailing_slash_stripped(monkeypatch):
     monkeypatch.setenv("ORCID_API_BASE_URL", "https://example.org/v3.0/")
     assert load_config().api_base_url == "https://example.org/v3.0"
@@ -129,3 +152,33 @@ def test_load_dotenv_sets_missing_vars_only(monkeypatch, tmp_path):
 
 def test_load_dotenv_missing_file_is_noop(tmp_path):
     load_dotenv(tmp_path / "nope")
+
+
+def test_load_dotenv_access_denied_rejected(monkeypatch):
+    def deny(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("builtins.open", deny)
+    with pytest.raises(ConfigError, match="Permission denied"):
+        load_dotenv()
+
+
+def test_load_dotenv_directory_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="Could not read"):
+        load_dotenv(tmp_path)
+
+
+def test_load_dotenv_invalid_utf8_rejected(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_bytes(b"ORCID_AFFILIATION=\xff\n")
+    with pytest.raises(ConfigError, match="UTF-8"):
+        load_dotenv(env_file)
+
+
+@pytest.mark.parametrize("bad_line", ["=hunter2", "export =hunter2", "ORCID_ACCESS_TOKEN=hunter2\0"])
+def test_load_dotenv_malformed_line_reports_number_not_value(tmp_path, bad_line):
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"# comment\n{bad_line}\n")
+    with pytest.raises(ConfigError, match="line 2") as excinfo:
+        load_dotenv(env_file)
+    assert "hunter2" not in str(excinfo.value)
