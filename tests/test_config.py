@@ -7,7 +7,6 @@ from unittest.mock import patch
 import pytest
 
 from orcid_harvest.config import (
-    DEFAULT_AFFILIATION,
     DEFAULT_API_BASE_URL,
     DEFAULT_MAX_AUTHORS,
     DEFAULT_MAX_WORKS,
@@ -60,7 +59,7 @@ def test_valid_api_base_url_trailing_slash_stripped(monkeypatch):
 def test_defaults(monkeypatch):
     config = load_config()
     assert config.api_base_url == DEFAULT_API_BASE_URL
-    assert config.affiliation == DEFAULT_AFFILIATION
+    assert config.affiliation == "Example University"
     assert config.max_authors == DEFAULT_MAX_AUTHORS
     assert config.max_works == DEFAULT_MAX_WORKS
     assert config.request_timeout_seconds == DEFAULT_REQUEST_TIMEOUT_SECONDS
@@ -72,6 +71,12 @@ def test_defaults(monkeypatch):
 def test_blank_affiliation_rejected(monkeypatch, value):
     monkeypatch.setenv("ORCID_AFFILIATION", value)
     with pytest.raises(ConfigError):
+        load_config()
+
+
+def test_missing_affiliation_rejected(monkeypatch):
+    monkeypatch.delenv("ORCID_AFFILIATION")
+    with pytest.raises(ConfigError, match="ORCID_AFFILIATION"):
         load_config()
 
 
@@ -143,6 +148,7 @@ def test_load_dotenv_sets_missing_vars_only(monkeypatch, tmp_path):
         "ORCID_MAX_AUTHORS=99\n"
         "garbage line\n"
     )
+    monkeypatch.delenv("ORCID_AFFILIATION")
     monkeypatch.setenv("ORCID_MAX_AUTHORS", "3")
     load_dotenv(env_file)
     assert os.environ["ORCID_AFFILIATION"] == "Example University"

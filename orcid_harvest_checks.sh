@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Read ORCID_AFFILIATION the way the app does (environment, then .env); stops here if unset
+affiliation=$(uv run python -c "
+import sys
+from orcid_harvest.config import ConfigError, load_config
+try:
+    print(load_config().affiliation)
+except ConfigError as exc:
+    sys.exit(f'ERROR: {exc}')
+")
+
 # Test ORCID public API anonymous access via the expanded-search endpoint
 # Captured first: piping curl into head can fail with a broken pipe under pipefail.
 search_response=$(curl -s --fail --show-error -m 20 -H "Accept: application/json" \
-  "https://pub.orcid.org/v3.0/expanded-search/?q=affiliation-org-name:%22Example%20University%22&rows=3")
+  --get --data-urlencode "q=affiliation-org-name:\"$affiliation\"" --data rows=3 \
+  "https://pub.orcid.org/v3.0/expanded-search/")
 head <<<"$search_response"
 
 # Test the ORCID works endpoint for one iD and summarize the first few work groups

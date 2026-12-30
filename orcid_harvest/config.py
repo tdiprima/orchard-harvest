@@ -6,7 +6,6 @@ import urllib.parse
 from dataclasses import dataclass
 
 DEFAULT_API_BASE_URL = "https://pub.orcid.org/v3.0"
-DEFAULT_AFFILIATION = "Example University"
 DEFAULT_MAX_AUTHORS = 10
 DEFAULT_MAX_WORKS = 5
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 30
@@ -98,9 +97,9 @@ def load_dotenv(path: str | os.PathLike[str] = ".env") -> None:
 def load_config() -> Config:
     """Build a Config from .env (if present) and the environment, failing fast on bad values."""
     load_dotenv()
-    affiliation = os.environ.get("ORCID_AFFILIATION", DEFAULT_AFFILIATION).strip()
+    affiliation = os.environ.get("ORCID_AFFILIATION", "").strip()
     if not affiliation:
-        raise ConfigError("ORCID_AFFILIATION must not be empty")
+        raise ConfigError("ORCID_AFFILIATION must be set to an institution name")
 
     # The public API works anonymously; a token only raises rate limits.
     access_token = os.environ.get("ORCID_ACCESS_TOKEN") or None

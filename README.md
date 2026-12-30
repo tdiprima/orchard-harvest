@@ -1,6 +1,6 @@
 # ORCID harvester 🍑 
 
-Lists researchers affiliated with an institution (Example University by default) and their publications, using the **ORCID public API**.
+Lists researchers affiliated with an institution and their publications, using the **ORCID public API**.
 
 Output looks like:
 
@@ -72,7 +72,10 @@ Tested on Ubuntu, RHEL, and Rocky Linux.
 
 ## Usage
 
+Set your institution first (required). Copy `.env.example` to `.env` and edit `ORCID_AFFILIATION`, or export it:
+
 ```bash
+export ORCID_AFFILIATION="Example University"
 uv run main.py
 ```
 
@@ -82,12 +85,12 @@ Or without uv:
 python3 main.py
 ```
 
-Defaults to 10 Example University authors with up to 5 works each. Tune with environment variables:
+Defaults to 10 authors with up to 5 works each. Tune with environment variables:
 
 ```bash
 ORCID_MAX_AUTHORS=25 ORCID_MAX_WORKS=10 uv run main.py
 
-# Any institution, not just the default
+# A different institution for one run
 ORCID_AFFILIATION="Some Laboratory" uv run main.py
 
 # Save to a file
@@ -100,7 +103,7 @@ All configuration comes from environment variables (or a `.env` file in the work
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ORCID_AFFILIATION` | `Example University` | Institution name matched against `affiliation-org-name` |
+| `ORCID_AFFILIATION` | none (required) | Institution name matched against `affiliation-org-name` |
 | `ORCID_MAX_AUTHORS` | `10` | Authors to fetch, 1–1000 (ORCID caps one search page at 1000 rows) |
 | `ORCID_MAX_WORKS` | `5` | Works listed per author, 1–100 |
 | `ORCID_REQUEST_TIMEOUT` | `30` | Per-request timeout in seconds, 1–300 |
@@ -139,7 +142,7 @@ Tests cover empty results, missing names, missing titles, malformed ORCID iDs, a
 
 ## Caveats
 
-- **Coverage is partial.** Only researchers who created an ORCID iD *and* recorded an Example University affiliation appear — This is not a complete faculty roster.
+- **Coverage is partial.** Only researchers who created an ORCID iD *and* recorded an affiliation with your institution appear — This is not a complete faculty roster.
 - **Affiliation matching is by string.** `Example University` will not match records that say only `Example State University` or `Example University Medicine`. Vary `ORCID_AFFILIATION` to catch those.
 - **Works lists are self-reported** and may be incomplete, duplicated across groups, or stale. Some records list no public works at all.
 - **Names can be private.** Records with name visibility restricted show `(name not public)`.
