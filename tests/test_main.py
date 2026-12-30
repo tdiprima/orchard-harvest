@@ -1,5 +1,9 @@
 """Tests for the harvest orchestration and exit status."""
 
+import http.client
+import json
+import urllib.request
+
 import pytest
 
 from orcid_harvest.client import Author, OrcidApiError
@@ -68,6 +72,47 @@ def test_harvest_continues_after_failed_author(monkeypatch, capsys):
     assert "works unavailable" in out
     assert "B (0000-0000-0000-0002)" in out
     assert "- Paper One" in out
+
+
+@pytest.mark.parametrize(
+    "bad_read",
+    [http.client.IncompleteRead(b'{"gro', 100), b'{"group": "\xff"}'],
+    ids=["truncated", "invalid-utf8"],
+)
+def test_unreadable_response_keeps_other_authors(monkeypatch, capsys, bad_read):
+    """Real client, fake HTTP: the second of three authors gets a broken response."""
+
+    def works(title):
+        return json.dumps(
+            {"group": [{"work-summary": [{"title": {"title": {"value": title}}}]}]}
+        ).encode()
+
+    ids = [f"0000-0000-0000-000{n}" for n in (1, 2, 3)]
+    search = {"expanded-result": [{"orcid-id": i, "credit-name": f"Author {i[-1]}"} for i in ids]}
+    reads = iter([json.dumps(search).encode(), works("First"), bad_read, works("Third")])
+
+    class _Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            result = next(reads)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: _Response())
+    monkeypatch.setattr("orcid_harvest.client.time.sleep", lambda seconds: None)
+
+    assert main.main() == 1
+    assert capsys.readouterr().out.strip() == (
+        "Author 1 (0000-0000-0000-0001)\n- First\n\n"
+        "Author 2 (0000-0000-0000-0002)\n- (works unavailable: request failed)\n\n"
+        "Author 3 (0000-0000-0000-0003)\n- Third"
+    )
 
 
 def test_success_exits_zero(monkeypatch, capsys):

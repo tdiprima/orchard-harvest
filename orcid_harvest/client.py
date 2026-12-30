@@ -1,5 +1,6 @@
 """Read-only client for the ORCID public API (pub.orcid.org)."""
 
+import http.client
 import json
 import logging
 import re
@@ -155,12 +156,12 @@ class OrcidClient:
             raise OrcidApiError(f"ORCID API returned HTTP {exc.code} for {url}") from exc
         except urllib.error.URLError as exc:
             raise OrcidApiError(f"Could not reach ORCID API at {url}: {exc.reason}") from exc
-        except (TimeoutError, OSError, ValueError) as exc:
+        except (TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
             raise OrcidApiError(f"Failed reading ORCID API response from {url}: {exc}") from exc
 
         try:
             payload = json.loads(body)
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise OrcidApiError(f"ORCID API returned non-JSON body for {url}") from exc
         if not isinstance(payload, dict):
             raise OrcidApiError(f"Unexpected ORCID API response shape for {url}")
